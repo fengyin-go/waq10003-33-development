@@ -88,6 +88,7 @@
 
     <footer class="page-foot">
       <span>共 {{ total }} 条{{ meta.name }}记录</span>
+      <span v-if="noticeMessage" class="notice-text">{{ noticeMessage }}</span>
       <span v-if="errorMessage" class="error-text">{{ errorMessage }}</span>
     </footer>
   </section>
@@ -102,6 +103,7 @@ import {
   listEntries,
   moduleMeta,
   runAction as applyAction,
+  warmupDomain,
 } from '@/api/local-service'
 import type { EntryRow } from '@/data/types'
 
@@ -110,8 +112,9 @@ const meta = moduleMeta(props.moduleKey)
 const rows = ref<EntryRow[]>([])
 const total = ref(0)
 const errorMessage = ref('')
+const noticeMessage = ref('')
 const filters = ref<Record<string, string>>({})
-const filterFields = meta.fields.slice(0, 3)
+const filterFields = meta.filterFields ?? meta.fields.slice(0, 3)
 const showCreate = ref(false)
 const creating = ref(false)
 const createValues = ref<Record<string, string>>({})
@@ -153,9 +156,11 @@ function openCreate() {
 async function submitCreate() {
   creating.value = true
   errorMessage.value = ''
+  noticeMessage.value = ''
   try {
     const result = await createEntry(meta.key, createValues.value)
     if (!result.ok) throw new Error(result.message)
+    noticeMessage.value = result.message
     showCreate.value = false
     await reload()
   } catch (error) {
@@ -167,9 +172,11 @@ async function submitCreate() {
 
 async function runAction(action: string, row: EntryRow) {
   errorMessage.value = ''
+  noticeMessage.value = ''
   try {
     const result = await applyAction(meta.key, Number(row.id), action)
     if (!result.ok) throw new Error(result.message)
+    noticeMessage.value = result.message
     await reload()
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : '操作失败'
@@ -190,5 +197,8 @@ async function reload() {
   }
 }
 
-onMounted(reload)
+onMounted(() => {
+  warmupDomain(meta.key)
+  void reload()
+})
 </script>

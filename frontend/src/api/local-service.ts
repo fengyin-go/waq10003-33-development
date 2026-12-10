@@ -1,7 +1,8 @@
 import { MODULE_BY_KEY } from '@/data/modules'
+import { currentActor } from '@/data/actor'
 import { allRows, listRows, resetRows, saveRows } from '@/data/local-store'
 import type { ActionResult, EntryRow, ModuleMeta, OverviewResult, PageResult } from '@/data/types'
-import { domainFor } from '@/domain'
+import { domainFor, guardFor } from '@/domain'
 
 // 会写进数据的「往回走」动作：命中就把这条记录标成异常态，看板上能一眼看出来。
 const NEGATIVE_ACTIONS = ['撤回', '撤销', '作废', '拒绝', '驳回', '停用', '忽略', '下线', '回滚']
@@ -66,11 +67,28 @@ export function runAction(key: string, id: number, action: string): ActionResult
       return { ok: false, message: hold.message }
     }
   }
+  // 模块级动作把关：拒绝越权办理，或按规则落额外字段、跳过重复写入。
+  const guard = guardFor(key).actionGuard
+  let patch: Record<string, string> = {}
+  if (guard) {
+    const verdict = guard({ action, row: rows[index], actor: currentActor(), lookup: listRows })
+    if (verdict) {
+      if (!verdict.ok) {
+        return { ok: false, message: verdict.message ?? `${meta.entity}不能${action}` }
+      }
+      if (verdict.noop) {
+        return { ok: true, message: verdict.message ?? `${meta.entity}已${action}，未重复登记` }
+      }
+      patch = verdict.patch ?? {}
+    }
+  }
   const lastStatus = meta.statuses[meta.statuses.length - 1]
+  const doneStatus = meta.statuses[meta.statuses.length - 2] ?? '已确认'
   const updated: EntryRow = {
     ...rows[index],
+    ...patch,
     status: target,
-    pending: target !== lastStatus && target !== '已确认',
+    pending: target !== lastStatus && target !== doneStatus,
     abnormal: NEGATIVE_ACTIONS.some((verb) => action.startsWith(verb)),
   }
   const next = [...rows]
@@ -82,6 +100,14 @@ export function runAction(key: string, id: number, action: string): ActionResult
 export function resetModule(key: string): PageResult {
   resetRows(key)
   return listEntries(key)
+}
+
+// 页面打开时把本模块办理要核对的关联台账先读入内存，
+// 单次办理的热路径不再触发其它模块的首次读取。
+export function warmupDomain(key: string): void {
+  for (const related of guardFor(key).DEPENDS ?? []) {
+    listRows(related)
+  }
 }
 
 function csvCell(value: unknown): string {

@@ -253,3 +253,6 @@ h2 {
 }
 .status-legend { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 10px; font-size: 12px; color: var(--muted); }
 .legend-item { background: #eef2f7; border-radius: 999px; padding: 2px 10px; }
+.actor-picker { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.actor-picker input { font: inherit; color: #192e27; border: 1px solid #9eafa4; border-radius: 6px; padding: 6px 10px; min-width: 9em; background: #fff; }
+.notice-text { color: #175849; }
